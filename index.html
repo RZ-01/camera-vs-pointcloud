@@ -2,128 +2,255 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <title>Disentangling Camera and Point Cloud Errors in Gaussian Reconstruction</title>
 <meta name="description" content="Which part of SfM initialization limits 2DGS surface quality: the cameras or the initial point cloud? 16-825 course project.">
 <style>
   :root {
-    --ink: #1F2633; --soft: #5B6472; --line: #E3E6EB; --bg: #FFFFFF; --panel: #F6F7F9;
-    --red: #A6192E; --navy: #2F4B7C;
+    color-scheme: light dark;
+    --bg: #ffffff;
+    --bg-2: #f5f5f7;
+    --card: #ffffff;
+    --label: #1d1d1f;
+    --label-2: #6e6e73;
+    --separator: rgba(60, 60, 67, 0.18);
+    --accent: #a6192e;          /* project red; 7.6:1 on white */
+    --accent-text: #a6192e;
+    --segment-track: rgba(118, 118, 128, 0.12);
+    --segment-selected: #ffffff;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --radius: 18px;
   }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
-         font: 17px/1.6 "Noto Sans", "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif; }
-  main { max-width: 1120px; margin: 0 auto; padding: 0 20px 64px; }
-  header { text-align: center; padding: 56px 0 28px; }
-  h1 { font-size: clamp(26px, 4vw, 40px); line-height: 1.2; margin: 0 0 14px; letter-spacing: -0.01em; }
-  .authors { font-size: 19px; margin: 0; }
-  .venue { color: var(--soft); margin: 4px 0 20px; }
-  .btn { display: inline-block; padding: 8px 18px; border-radius: 999px; background: var(--ink); color: #fff;
-         text-decoration: none; font-weight: 600; font-size: 15px; }
-  .btn:hover { background: var(--red); }
-  .tldr { background: var(--panel); border-left: 4px solid var(--red); padding: 18px 22px; border-radius: 6px; margin: 8px 0 40px; }
-  .tldr p { margin: 0 0 8px; }
-  .tldr ol { margin: 0; padding-left: 22px; }
-  .tldr li { margin: 4px 0; }
-  h2 { font-size: 26px; margin: 52px 0 6px; padding-top: 8px; border-top: 1px solid var(--line); }
-  h3 { font-size: 19px; margin: 26px 0 6px; }
-  p.lead { color: var(--soft); margin: 0 0 16px; }
-  video, img { display: block; width: 100%; height: auto; border-radius: 6px; }
-  figure { margin: 18px 0 8px; }
-  figcaption { color: var(--soft); font-size: 15px; margin-top: 8px; }
-  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 10px; }
-  .tabs button { font: inherit; font-size: 15px; font-weight: 600; padding: 6px 16px; border-radius: 999px;
-                 border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
-  .tabs button[aria-selected="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --bg-2: #161617;
+      --card: #1c1c1e;
+      --label: #f5f5f7;
+      --label-2: #a1a1a6;
+      --separator: rgba(84, 84, 88, 0.65);
+      --accent: #c42a40;        /* button fill with white text, 5.6:1 */
+      --accent-text: #ff7a8a;   /* red text on black, 8.4:1 */
+      --segment-track: rgba(118, 118, 128, 0.24);
+      --segment-selected: #636366;
+    }
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--label); font: 400 1.0625rem/1.55 var(--font);
+         -webkit-font-smoothing: antialiased; }
+  main { max-width: 1080px; margin: 0 auto; padding: 0 max(22px, env(safe-area-inset-left)) 80px; }
+
+  /* Hero */
+  header { text-align: center; padding: 88px 0 48px; }
+  .eyebrow { font-size: 0.9375rem; font-weight: 600; color: var(--accent-text); margin: 0 0 12px; }
+  h1 { font: 700 clamp(2rem, 5.2vw, 3.5rem)/1.07 var(--display); letter-spacing: -0.02em; margin: 0 auto 20px; max-width: 14em; }
+  .authors { font-size: 1.1875rem; margin: 0; }
+  .venue { color: var(--label-2); margin: 2px 0 28px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px;
+         border-radius: 999px; background: var(--accent); color: #fff; text-decoration: none;
+         font-weight: 600; font-size: 1.0625rem; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:focus-visible, .seg button:focus-visible { outline: 3px solid var(--accent-text); outline-offset: 2px; }
+
+  /* Summary */
+  .summary { background: var(--bg-2); border-radius: var(--radius); padding: 28px 32px; margin: 0 0 24px; }
+  .summary p { margin: 0 0 14px; font-size: 1.1875rem; }
+  .summary ol { margin: 0; padding-left: 1.3em; }
+  .summary li { margin: 6px 0; }
+
+  /* Sections */
+  section { padding-top: 72px; }
+  h2 { font: 700 clamp(1.625rem, 3.4vw, 2.25rem)/1.15 var(--display); letter-spacing: -0.015em; margin: 0 0 8px; }
+  .lead { color: var(--label-2); margin: 0 0 22px; max-width: 46em; }
+  .kicker { display: block; font-size: 0.9375rem; font-weight: 600; color: var(--accent-text); margin-bottom: 6px; }
+
+  /* Video stage: always dark so the renders read as media */
+  .stage { background: #000; border-radius: var(--radius); overflow: hidden; }
+  .stage video { display: block; width: 100%; height: auto; }
+  .methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 12px; text-align: center; }
+  .methods b { display: block; font-weight: 600; font-size: 1rem; }
+  .methods span { color: var(--label-2); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+  .methods .best span { color: var(--label); font-weight: 600; }
+
+  /* Segmented controls */
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin: 0 0 16px; }
+  .seg { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--segment-track); }
+  .seg button { font: 500 0.9375rem var(--font); color: var(--label); background: transparent; border: 0;
+                min-width: 92px; min-height: 32px; padding: 0 14px; border-radius: 7px; cursor: pointer; }
+  .seg button[aria-checked="true"] { background: var(--segment-selected); font-weight: 600;
+                                     box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04); }
+
+  /* Figures */
+  figure { margin: 0 0 28px; }
+  .plate { background: #fff; border-radius: var(--radius); padding: 20px; }
+  @media (prefers-color-scheme: light) { .plate { box-shadow: 0 0 0 1px var(--separator); } }
+  .plate img { display: block; width: 100%; height: auto; margin: 0 auto; }
+  figcaption { color: var(--label-2); font-size: 0.9375rem; margin-top: 12px; max-width: 52em; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
-  .grid2 img.small { max-width: 460px; margin: 0 auto; }
-  .finding { display: inline-block; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
-             color: var(--red); margin-top: 40px; }
-  footer { color: var(--soft); font-size: 14px; text-align: center; margin-top: 60px; }
-  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } body { font-size: 16px; } }
+
+  footer { color: var(--label-2); font-size: 0.8125rem; text-align: center; margin-top: 88px;
+           padding-top: 20px; border-top: 1px solid var(--separator); }
+
+  @media (max-width: 760px) {
+    header { padding: 56px 0 32px; }
+    .grid2 { grid-template-columns: 1fr; }
+    .summary { padding: 22px; }
+    .seg button { min-height: 44px; min-width: 0; flex: 1; }
+    .seg { display: flex; width: 100%; }
+    .methods b { font-size: 0.875rem; }
+    .methods span { font-size: 0.8125rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { .stage video { animation: none; } }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>Disentangling Camera and Point Cloud Errors<br>in Gaussian Reconstruction</h1>
+    <p class="eyebrow">16-825 Learning for 3D Vision · Course Project</p>
+    <h1>Disentangling Camera and Point Cloud Errors in Gaussian Reconstruction</h1>
     <p class="authors">Jinrui Zhang &nbsp;·&nbsp; Sichen Guo</p>
-    <p class="venue">16-825 Learning for 3D Vision · Course Project</p>
-    <a class="btn" href="report.pdf">Report (PDF)</a>
+    <p class="venue">Carnegie Mellon University</p>
+    <a class="btn" href="report.pdf">Read the Report</a>
   </header>
 
-  <section class="tldr">
-    <p><strong>Question.</strong> When 2DGS is initialized from COLMAP, VGGT+BA or MASt3R-SfM, which output limits the final surface: the cameras or the initial point cloud?</p>
+  <div class="summary">
+    <p>When 2DGS starts from COLMAP, VGGT+BA or MASt3R-SfM, which output limits the final surface: the cameras or the initial point cloud?</p>
     <ol>
       <li>The <strong>cameras</strong> account for almost all of the geometric error; 2DGS recovers from a poor initial point cloud.</li>
       <li>Most camera-induced error is a <strong>global similarity offset</strong> that Sim(3) alignment removes.</li>
       <li>The remaining distortion comes from cameras that are <strong>inconsistent with each other</strong>, and the multi-view reprojection residual predicts it.</li>
     </ol>
+  </div>
+
+  <section aria-labelledby="garden-h">
+    <h2 id="garden-h">Garden, three camera sources</h2>
+    <p class="lead">2DGS trained on the cameras and initial points of each SfM method, rendered along one shared 360° orbit.</p>
+    <figure>
+      <div class="stage">
+        <video src="videos/garden.mp4" poster="videos/garden.jpg" autoplay muted loop playsinline
+               aria-label="Garden orbit rendered with COLMAP, VGGT+BA and MASt3R-SfM cameras"></video>
+      </div>
+      <div class="methods">
+        <div class="best"><b>COLMAP</b><span>PSNR 26.67 dB</span></div>
+        <div><b>VGGT+BA</b><span>PSNR 20.41 dB</span></div>
+        <div><b>MASt3R-SfM</b><span>PSNR 18.47 dB</span></div>
+      </div>
+      <figcaption>PSNR on held-out views.</figcaption>
+    </figure>
   </section>
 
-  <h2>Garden: same scene, three camera sources</h2>
-  <p class="lead">2DGS trained with cameras and initial points from each SfM method, rendered along one shared orbit.</p>
-  <figure>
-    <video src="videos/garden.mp4" poster="videos/garden.jpg" autoplay muted loop playsinline controls></video>
-    <figcaption>RGB renders from the COLMAP-frame orbit. PSNR is measured on the held-out views.</figcaption>
-  </figure>
-
-  <h2>DTU: surface normals</h2>
-  <p class="lead">Rendered 2DGS normals along the arc covered by the input cameras. Chamfer distance to the ground-truth scan is given under each method.</p>
-  <div class="tabs" role="tablist" aria-label="DTU scene">
-    <button role="tab" aria-selected="true" data-scene="scan24">scan24</button>
-    <button role="tab" aria-selected="false" data-scene="scan65">scan65</button>
-    <button role="tab" aria-selected="false" data-scene="scan110">scan110</button>
-  </div>
-  <figure>
-    <video id="dtu" src="videos/scan24.mp4" poster="videos/scan24.jpg" autoplay muted loop playsinline controls></video>
-  </figure>
-  <figure>
-    <img src="figs/fig_teaser.jpg" alt="Normals and mesh error to ground truth for three DTU scenes and three camera sources" loading="lazy">
-    <figcaption>Normals look alike across methods, yet the mesh error to ground truth differs several-fold (gray: not scored by the official DTU evaluation).</figcaption>
-  </figure>
-
-  <span class="finding">Finding 1</span>
-  <h2 style="margin-top:4px">Cameras matter; the initial point cloud does not</h2>
-  <figure>
-    <img src="figs/fig_what_matters.png" alt="Swapping cameras and point clouds; point-noise sweep" loading="lazy">
-    <figcaption>(a) Replacing only the cameras with COLMAP's removes almost all of the excess Chamfer distance; replacing only the point cloud changes it by at most 0.28 mm. (b) Gaussian noise up to half the object radius leaves the result unchanged.</figcaption>
-  </figure>
-
-  <span class="finding">Finding 2</span>
-  <h2 style="margin-top:4px">Most of the error is a global similarity offset</h2>
-  <div class="grid2">
+  <section aria-labelledby="dtu-h">
+    <h2 id="dtu-h">DTU, three camera sources</h2>
+    <p class="lead">Renders along the arc covered by the input cameras. Chamfer distance to the ground-truth scan is given under each method.</p>
+    <div class="controls">
+      <div class="seg" role="radiogroup" aria-label="Scene" id="scene">
+        <button role="radio" aria-checked="true" data-v="scan24">scan24</button>
+        <button role="radio" aria-checked="false" data-v="scan65">scan65</button>
+        <button role="radio" aria-checked="false" data-v="scan110">scan110</button>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="View" id="view">
+        <button role="radio" aria-checked="true" data-v="rgb">Color</button>
+        <button role="radio" aria-checked="false" data-v="normal">Normals</button>
+      </div>
+    </div>
     <figure>
-      <img class="small" src="figs/fig_alignment.png" alt="Chamfer distance before and after Sim(3) alignment" loading="lazy">
-      <figcaption>Chamfer distance before (gray) and after (red) Sim(3)+ICP alignment; percentages give the share of the excess removed.</figcaption>
+      <div class="stage">
+        <video id="dtu" src="videos/scan24_rgb.mp4" poster="videos/scan24_rgb.jpg" autoplay muted loop playsinline
+               aria-label="DTU orbit rendered with three camera sources"></video>
+      </div>
+      <div class="methods" id="dtu-metrics">
+        <div class="best"><b>COLMAP</b><span></span></div>
+        <div><b>VGGT+BA</b><span></span></div>
+        <div><b>MASt3R-SfM</b><span></span></div>
+      </div>
     </figure>
     <figure>
-      <img class="small" src="figs/fig_noise.png" alt="Independent vs correlated camera noise" loading="lazy">
-      <figcaption>Synthetic camera noise of equal magnitude: on scan24, independent per-view rotations cost about twice as much as a smooth, correlated rotation field.</figcaption>
+      <div class="plate"><img src="figs/fig_teaser.jpg" alt="Normals and mesh error to ground truth for three DTU scenes and three camera sources" loading="lazy"></div>
+      <figcaption>Normals look alike across methods, yet the mesh error to ground truth differs several-fold (gray: not scored by the official DTU evaluation).</figcaption>
     </figure>
-  </div>
+  </section>
 
-  <span class="finding">Finding 3</span>
-  <h2 style="margin-top:4px">Consistency predicts what alignment cannot fix</h2>
-  <figure>
-    <img src="figs/fig_consistency_scatter.png" alt="Excess Chamfer after alignment vs rotation error and reprojection error" loading="lazy" style="max-width:640px;margin:0 auto">
-    <figcaption>Across 18 camera configurations, rotation error does not predict the error left after alignment (ρ = −0.26); the reprojection residual of re-triangulated tracks does (ρ = 0.89).</figcaption>
-  </figure>
-  <figure>
-    <img src="figs/fig_retri_scan110.jpg" alt="Per-track reprojection residual on scan110" loading="lazy" style="max-width:820px;margin:0 auto">
-    <figcaption>MASt3R-SfM's own K and [R|t] agree with each other (0.28 px). Swapping in COLMAP's intrinsics breaks that agreement (5.4 px) and distorts the surface.</figcaption>
-  </figure>
+  <section aria-labelledby="f1-h">
+    <span class="kicker">Finding 1</span>
+    <h2 id="f1-h">Cameras matter. The initial point cloud does not.</h2>
+    <figure>
+      <div class="plate"><img src="figs/fig_what_matters.png" alt="Swapping cameras and point clouds; point-noise sweep" loading="lazy"></div>
+      <figcaption>(a) Replacing only the cameras with COLMAP's removes almost all of the excess Chamfer distance; replacing only the point cloud changes it by at most 0.28 mm. (b) Gaussian noise up to half the object radius leaves the result unchanged.</figcaption>
+    </figure>
+  </section>
+
+  <section aria-labelledby="f2-h">
+    <span class="kicker">Finding 2</span>
+    <h2 id="f2-h">Most of the error is a global similarity offset.</h2>
+    <div class="grid2">
+      <figure>
+        <div class="plate"><img src="figs/fig_alignment.png" alt="Chamfer distance before and after Sim(3) alignment" loading="lazy"></div>
+        <figcaption>Chamfer distance before (gray) and after (red) Sim(3)+ICP alignment; percentages give the share of the excess removed.</figcaption>
+      </figure>
+      <figure>
+        <div class="plate"><img src="figs/fig_noise.png" alt="Independent vs correlated camera noise" loading="lazy"></div>
+        <figcaption>Synthetic camera noise of equal magnitude: on scan24, independent per-view rotations cost about twice as much as a smooth, correlated rotation field.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="f3-h">
+    <span class="kicker">Finding 3</span>
+    <h2 id="f3-h">Consistency predicts what alignment cannot fix.</h2>
+    <div class="grid2">
+      <figure>
+        <div class="plate"><img src="figs/fig_consistency_scatter.png" alt="Excess Chamfer after alignment vs rotation error and reprojection error" loading="lazy"></div>
+        <figcaption>Across 18 camera configurations, rotation error does not predict the error left after alignment (ρ = −0.26); the reprojection residual of re-triangulated tracks does (ρ = 0.89).</figcaption>
+      </figure>
+      <figure>
+        <div class="plate"><img src="figs/fig_retri_scan110.jpg" alt="Per-track reprojection residual on scan110" loading="lazy"></div>
+        <figcaption>MASt3R-SfM's own K and [R|t] agree with each other (0.28 px). Swapping in COLMAP's intrinsics breaks that agreement (5.4 px) and distorts the surface.</figcaption>
+      </figure>
+    </div>
+  </section>
 
   <footer>16-825 Learning for 3D Vision · Carnegie Mellon University</footer>
 </main>
 <script>
+  const CHAMFER = {
+    scan24:  ["0.50", "1.23", "3.88"],
+    scan65:  ["0.82", "3.22", "3.01"],
+    scan110: ["1.38", "5.03", "7.18"],
+  };
+  const state = { scene: "scan24", view: "rgb" };
   const v = document.getElementById("dtu");
-  document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
-    document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
-    v.poster = "videos/" + b.dataset.scene + ".jpg";
-    v.src = "videos/" + b.dataset.scene + ".mp4";
+  const spans = document.querySelectorAll("#dtu-metrics span");
+  function render(load) {
+    CHAMFER[state.scene].forEach((c, i) => spans[i].textContent = "Chamfer " + c + " mm");
+    if (!load) return;
+    const t = v.currentTime, base = "videos/" + state.scene + "_" + state.view;
+    v.poster = base + ".jpg"; v.src = base + ".mp4";
+    v.addEventListener("loadedmetadata", () => { if (state.keepTime) v.currentTime = t; }, { once: true });
     v.play().catch(() => {});
-  }));
+  }
+  function wire(id, key) {
+    const group = document.getElementById(id), buttons = [...group.querySelectorAll("button")];
+    const select = b => {
+      buttons.forEach(x => { x.setAttribute("aria-checked", x === b); x.tabIndex = x === b ? 0 : -1; });
+      state.keepTime = key === "view";   // same orbit, so keep the frame when switching Color/Normals
+      state[key] = b.dataset.v; render(true);
+    };
+    buttons.forEach((b, i) => {
+      b.tabIndex = i === 0 ? 0 : -1;
+      b.addEventListener("click", () => select(b));
+      b.addEventListener("keydown", e => {
+        const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!d) return; e.preventDefault();
+        const n = buttons[(i + d + buttons.length) % buttons.length]; n.focus(); select(n);
+      });
+    });
+  }
+  wire("scene", "scene"); wire("view", "view"); render(false);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+    document.querySelectorAll("video").forEach(x => { x.removeAttribute("autoplay"); x.controls = true; x.pause(); });
 </script>
 </body>
 </html>
